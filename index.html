@@ -133,17 +133,21 @@
   dialog.lecteur::backdrop { background: rgba(0,0,0,.9); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
   dialog.lecteur[open] { display: flex; animation: apparition .2s ease-out; }
   @keyframes apparition { from { opacity: 0; } to { opacity: 1; } }
-  dialog.lecteur { --largeur: min(1100px, calc(100vw - 32px), calc((100dvh - 170px) * 16 / 9)); }
-  dialog.lecteur.v { --largeur: min(440px, calc(100vw - 32px), calc((100dvh - 170px) * 9 / 16)); }
-  .lect-in { margin: auto; display: flex; flex-direction: column; gap: 14px; padding: 16px; width: 100%; align-items: center; }
-  .lect-haut, .lect-pied, .ecran { width: var(--largeur); max-width: 100%; }
+  /* 18/12 : passer de 16/9 à 9/16 ne fait plus « sauter » la fenêtre. Sur un écran large, la vidéo a la même hauteur
+     dans les deux formats, seule sa largeur change ; titre, barre de boutons et description gardent la même largeur
+     (celle du 16/9) ; la fenêtre est calée en haut, elle ne se recentre plus quand la hauteur de son contenu change. */
+  dialog.lecteur { --largeur: min(1244px, calc(100vw - 32px), calc((100dvh - 170px) * 16 / 9));
+    --ecran-h: min(700px, calc(100dvh - 170px), calc((100vw - 32px) * 9 / 16)); --ecran-l: calc(var(--ecran-h) * 16 / 9); }
+  dialog.lecteur.v { --ecran-h: min(700px, calc(100dvh - 170px), calc((100vw - 32px) * 16 / 9)); --ecran-l: calc(var(--ecran-h) * 9 / 16); }
+  .lect-in { margin: 0 auto; align-self: flex-start; display: flex; flex-direction: column; gap: 14px; padding: 16px; width: 100%; align-items: center; }
+  .lect-haut, .lect-pied { width: var(--largeur); max-width: 100%; }
+  .ecran { width: var(--ecran-l); height: var(--ecran-h); max-width: 100%; flex-shrink: 0; }
   .lect-haut { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
   .lect-haut .t { min-width: 0; font-family: var(--titre); font-weight: 900; text-transform: uppercase; font-size: 1.7rem; line-height: 1; }
   .lect-haut .t small { display: block; margin-bottom: 6px; font-family: var(--font); font-style: italic; font-weight: 600; font-size: .8rem; text-transform: none; color: var(--yellow-dk); }
   .fermer { appearance: none; width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; cursor: pointer; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.25); color: #fff; transition: background-color .2s; }
   .fermer:hover { background: rgba(255,255,255,.14); }
-  .ecran { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); border-bottom: 3px solid var(--yellow); }
-  dialog.lecteur.v .ecran { aspect-ratio: 9 / 16; }
+  .ecran { position: relative; background: #000; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); border-bottom: 3px solid var(--yellow); }
   .ecran iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   .lect-pied { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   .lect-pied a { font-size: .72rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); text-decoration: none; }
@@ -180,7 +184,6 @@
 
   /* description du film sous la vidéo (18/12) : charte Concerti, défile toute seule si la place manque */
   .lect-desc { width: var(--largeur); max-width: 100%; overflow-y: auto; overscroll-behavior: contain; container-type: inline-size; padding: 2px 4px 6px 0; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.28) transparent; }
-  dialog.lecteur.v .lect-desc { width: min(680px, calc(100vw - 32px)); }
   .lect-desc[hidden] { display: none; }
   .desc-titre { margin: 0 0 12px; padding-top: 14px; position: relative; font-family: var(--titre); font-weight: 900; text-transform: uppercase; font-size: 1.35rem; line-height: 1.05; letter-spacing: .01em; color: var(--white); text-wrap: balance; }
   .desc-titre::before { content: ""; position: absolute; left: 0; top: 0; width: 44px; height: 3px; background: var(--yellow); }
@@ -290,8 +293,6 @@
         <button type="button" id="act-partager">Partager</button>
         <a id="act-mail" href="#">E-mail</a>
         <a id="act-dl" href="#" download>Télécharger</a>
-        <a id="act-like" href="#" target="_blank" rel="noopener">J'aime sur YouTube</a>
-        <a id="lect-yt" href="#" target="_blank" rel="noopener">Ouvrir sur YouTube →</a>
       </div>
     </div>
     <section class="lect-desc" id="lect-desc" aria-label="Description du film" hidden></section>
@@ -481,20 +482,63 @@ const FILMS = [
     rendre();
     document.querySelectorAll("details.rubrique").forEach((d) => { d.open = ouvertes.has(d.dataset.rubrique); });
     try { const u = new URL(location.href); u.searchParams.set("format", fmt); history.replaceState(null, "", u); } catch (e) {}
-    if (filmOuvert) charger(filmOuvert);
+    if (filmOuvert) charger(filmOuvert, true);
   }
   document.querySelectorAll("[data-groupe-format] button").forEach((b) => b.addEventListener("click", () => choisirFormat(b.dataset.format)));
 
   const dlg = $("#lecteur"), ecran = $("#ecran");
   // sous-titres : FR, EN ou sans ; le choix reste d'une visite à l'autre
-  let st = "";   // par défaut : pas de sous-titres
-  try { const s = localStorage.getItem("tutos-st"); if (s === "fr" || s === "en") st = s; } catch (e) {}
+  // 18/12, Christophe (« par défaut, ils sont mis, c'est bizarre ») : éteints à l'ouverture de chaque film, rien n'est mémorisé
+  let st = "";
   function appliquerSt() { document.querySelectorAll("[data-groupe-st] button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.st === st))); }
   document.querySelectorAll("[data-groupe-st] button").forEach((b) => b.addEventListener("click", () => {
-    st = st === b.dataset.st ? "" : b.dataset.st; try { localStorage.setItem("tutos-st", st); } catch (e) {}
+    st = st === b.dataset.st ? "" : b.dataset.st;
     appliquerSt(); changerSt();
   }));
-  function changerSt() { if (filmOuvert) charger(filmOuvert); }
+  // 18/12 : la langue change dans le lecteur, sans le recharger ; éteint = aucun sous-titre, même ceux que YouTube remet de lui-même
+  function changerSt() { if (!filmOuvert) return; if (joueur && joueurPret) appliquerCaptions(); else charger(filmOuvert, true); }
+
+  // ---------- lecteur YouTube piloté par son API (YT.Player posé sur l'iframe) : sous-titres et changement de format sans rechargement
+  let joueur = null, joueurPret = false, apiYT = null;
+  function chargerApiYT() {
+    if (apiYT) return apiYT;
+    apiYT = new Promise((ok) => {
+      if (window.YT && window.YT.Player) return ok(window.YT);
+      const avant = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => { if (typeof avant === "function") try { avant(); } catch (e) {} ok(window.YT); };
+      const sc = document.createElement("script"); sc.src = "https://www.youtube.com/iframe_api"; sc.async = true;
+      sc.onerror = () => ok(null);   // sans l'API, la vidéo joue quand même (ancienne manière : rechargement)
+      document.head.append(sc);
+    });
+    return apiYT;
+  }
+  function appliquerCaptions() {
+    const p = joueur; if (!p || !joueurPret) return;
+    try {
+      if (st) {
+        p.loadModule("captions");
+        p.setOption("captions", "track", { languageCode: st });
+      } else {
+        p.setOption("captions", "track", {});
+        p.unloadModule("captions"); p.unloadModule("cc");
+      }
+    } catch (e) {}
+  }
+  function brancherJoueur(ifr) {
+    joueur = null; joueurPret = false;
+    chargerApiYT().then((YT) => {
+      if (!YT || !ifr.isConnected) return;
+      const p = new YT.Player(ifr, { events: {
+        onReady: () => { if (!ifr.isConnected) return; joueur = p; joueurPret = true; appliquerCaptions(); },
+        // à chaque départ de lecture (premier lancement, nouvelle vidéo après un changement de format), on remet le choix
+        onStateChange: (e) => { if (e.data === 1 || e.data === 3) appliquerCaptions();
+          if (e.data === 0) { try { const id = (p.getVideoData() || {}).video_id; if (id) p.cueVideoById({ videoId: id, startSeconds: 0 }); } catch (x) {} } },
+        // YouTube charge son module de sous-titres tout seul (préférence mémorisée, piste automatique) : on le reprend
+        onApiChange: () => { if (!st) appliquerCaptions(); }
+      } });
+      joueur = p;
+    });
+  }
 
   // position de lecture suivie par l'API du lecteur YouTube, pour reprendre au même endroit en changeant de format
   let ytTemps = 0, dernierFilm = null;
@@ -502,7 +546,7 @@ const FILMS = [
     if (!/youtube(-nocookie)?\.com$/.test(new URL(e.origin).hostname)) return;
     try { const d = typeof e.data === "string" ? JSON.parse(e.data) : e.data; if (d && d.info && typeof d.info.currentTime === "number") ytTemps = d.info.currentTime; } catch (err) {}
   });
-  const urlIntegration = (id, debut) => "https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1&rel=0&playsinline=1&enablejsapi=1" + (debut ? "&start=" + debut : "") + (st ? "&cc_load_policy=1&cc_lang_pref=" + st + "&hl=" + st : "&cc_load_policy=0");
+  const urlIntegration = (id, debut) => "https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1&rel=0&iv_load_policy=3&playsinline=1&enablejsapi=1" + (location.origin && location.origin.startsWith("http") ? "&origin=" + encodeURIComponent(location.origin) : "") + (debut ? "&start=" + debut : "") + (st ? "&cc_load_policy=1&cc_lang_pref=" + st + "&hl=" + st : "&cc_load_policy=0");
 
 
   // ---------- description du film sous la vidéo (mêmes textes et chapitres que YouTube), FR ou EN selon les sous-titres
@@ -536,7 +580,7 @@ const FILMS = [
     // pastille « Description » sur le côté si on n'en voit rien (seulement si la place est libre à côté de la vidéo)
     const reste = dlg.scrollHeight - dlg.scrollTop - dlg.clientHeight > 4;
     fondu.classList.toggle("vu", !d.hidden && !d.style.maxHeight && reste && haut < ih - 56);
-    const cote = (window.innerWidth - ecran.offsetWidth) / 2;
+    const cote = (window.innerWidth - $(".lect-pied").offsetWidth) / 2;   // la colonne (barre, description) a la même largeur dans les deux formats
     plus.hidden = d.hidden || !!d.style.maxHeight || haut < ih - 40 || cote < 190;
   }
   function majDesc(f) {
@@ -568,34 +612,63 @@ const FILMS = [
   $("#lect-plus").addEventListener("click", () => { const d = $("#lect-desc"); dlg.scrollTo({ top: dlg.scrollTop + d.getBoundingClientRect().top - 16, behavior: "smooth" }); });
   document.querySelectorAll("[data-groupe-st] button").forEach((b) => b.addEventListener("click", () => { if (filmOuvert) majDesc(filmOuvert); }));
 
-  function charger(f) {
+  // changement de format en douceur : l'écran passe d'une largeur à l'autre en 0,35 s (animation calculée par le navigateur,
+  // que « Réduire les animations » ne coupe pas, comme pour le logo in)
+  function changerTailleEcran() {
+    const a = ecran.getBoundingClientRect();
+    dlg.classList.toggle("v", format === "v");
+    const b = ecran.getBoundingClientRect();
+    if (Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1) return;
+    try { ecran.animate([{ width: a.width + "px", height: a.height + "px" }, { width: b.width + "px", height: b.height + "px" }],
+      { duration: 350, easing: "cubic-bezier(.4,0,.2,1)" }).finished.then(() => { if (dlg.open) ajusterDesc(); }, () => {}); } catch (e) {}
+  }
+
+  function charger(f, memeFilm) {
     setTimeout(majActions, 0);
-    majDesc(f);
+    memeFilm = memeFilm && dernierFilm === f;
+    // même film, autre format : le lecteur reste en place, il change de vidéo au même instant (en lecture s'il jouait)
+    if (memeFilm) {
+      const id = idDe(f, format);
+      if (id && joueur && joueurPret && ecran.querySelector("iframe")) {
+        let t = ytTemps, joue = true;
+        try { t = joueur.getCurrentTime() || 0; const e = joueur.getPlayerState(); joue = e === 1 || e === 3; } catch (e) {}
+        changerTailleEcran();
+        try { (joue ? joueur.loadVideoById : joueur.cueVideoById).call(joueur, { videoId: id, startSeconds: t }); } catch (e) {}
+        ytTemps = t;
+        try { joueur.getIframe().title = f.t + ", " + NOM[format]; } catch (e) {}
+        return;
+      }
+      changerTailleEcran();
+    } else {
+      majDesc(f);
+    }
     dlg.classList.toggle("v", format === "v");
     const t = $("#lect-titre");
     t.textContent = "";
     const etiquette = nomRubrique(f) === f.t ? "Tutoriels maestro" : nomRubrique(f) + (f.g ? " · " + f.g : "");
     t.append(el("small", { text: etiquette }), document.createTextNode(f.t));
-    const reprise = dernierFilm === f ? Math.floor(ytTemps) : 0;
+    let reprise = 0;
+    if (dernierFilm === f) { reprise = ytTemps; try { if (joueur && joueurPret) reprise = joueur.getCurrentTime() || reprise; } catch (e) {} reprise = Math.floor(reprise); }
     dernierFilm = f; ytTemps = reprise;
+    joueur = null; joueurPret = false;
     ecran.textContent = "";
-    const id = idDe(f, format), lien = $("#lect-yt");
+    const id = idDe(f, format);
     if (id) {
       const ifr = el("iframe", { src: urlIntegration(id, reprise), title: f.t + ", " + NOM[format], allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowfullscreen: "", referrerpolicy: "strict-origin-when-cross-origin" });
       ifr.addEventListener("load", () => { try { ifr.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*"); } catch (err) {} });
       ecran.append(ifr);
-      lien.href = "https://www.youtube.com/watch?v=" + id;
-      lien.hidden = false;
+      brancherJoueur(ifr);
     } else {
       const dispo = autre(format);
       const b = el("button", { type: "button", class: "btn-jaune", text: "Voir en " + NOM[dispo] + " →" });
       b.addEventListener("click", () => choisirFormat(dispo));
       ecran.append(el("div", { class: "absent", role: "status" }, el("div", {}, el("p", { text: "Ce film n'existe pas encore en " + NOM[format] + "." }), b)));
-      lien.hidden = true;
     }
   }
 
   function ouvrir(f, depuis) {
+    chargerApiYT();
+    if (filmOuvert !== f) { st = ""; appliquerSt(); }   // chaque film s'ouvre sans sous-titres
     filmOuvert = f;
     retour = depuis ? depuis.closest("[data-film]").dataset.film : null;
     charger(f);
@@ -605,6 +678,7 @@ const FILMS = [
   function fermer() { if (dlg.open) dlg.close(); }
   dlg.addEventListener("close", () => {
     ecran.textContent = "";            // arrête la vidéo et le son
+    joueur = null; joueurPret = false;
     filmOuvert = null; dernierFilm = null;
     const b = retour !== null && document.querySelector('[data-film="' + retour + '"] button');
     if (b) b.focus();
@@ -634,8 +708,7 @@ const FILMS = [
     $("#act-mail").href = "mailto:?subject=" + encodeURIComponent(titreFilm(f)) + "&body=" + encodeURIComponent("Je te partage ce tutoriel du maestro by Concerti :\n" + lien);
     const dl = $("#act-dl"), fichier = ((f, id) => f.dl ? (f.dl[format] || "") : "")(f, id);
     dl.hidden = !fichier; if (fichier) { dl.href = fichier; dl.setAttribute("download", ((f.g ? f.g + " · " : "") + f.t).replace(/[:\/]/g, "-") + (format === "v" ? ", vertical" : ", horizontal") + ".mp4"); }
-    const yt = ((f, id) => id)(f, id), like = $("#act-like");
-    like.hidden = !yt; if (yt) like.href = "https://www.youtube.com/watch?v=" + yt;
+    // 18/12, Christophe : ni « J'aime sur YouTube » ni « Ouvrir sur YouTube » (« je veux pas avoir regardé sur YouTube »)
   }
   $("#act-partager").addEventListener("click", async () => {
     const f = filmOuvert; if (!f) return; const b = $("#act-partager"), lien = lienFilm(f);
@@ -646,7 +719,7 @@ const FILMS = [
   // une adresse avec ?film= ouvre directement ce film
   try { const q = new URLSearchParams(location.search).get("film"); if (q !== null && FILMS[+q] && enLigne(FILMS[+q])) setTimeout(() => ouvrir(FILMS[+q], null), 50); } catch (e) {}
 
-  window.__tutos = { FILMS, RUBRIQUES, urlIntegration, choisirFormat, ouvrir, fermer, get format() { return format; } };
+  window.__tutos = { FILMS, RUBRIQUES, urlIntegration, choisirFormat, ouvrir, fermer, get format() { return format; }, get joueur() { return joueurPret ? joueur : null; }, get st() { return st; } };
 })();
 </script>
 </body>

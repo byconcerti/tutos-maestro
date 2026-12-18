@@ -235,7 +235,9 @@
   .notes-moment:hover { text-decoration: underline; text-underline-offset: 3px; }
   .notes-pas { appearance: none; cursor: pointer; background: transparent; color: var(--ink-2); border: 1.5px solid var(--line-2); border-radius: 40px; padding: .3rem .65rem; font: 600 .72rem/1 var(--font); font-variant-numeric: tabular-nums; }
   .notes-pas:hover { border-color: var(--yellow); color: var(--yellow); }
-  .notes-aide { margin: 6px 0 0; font-size: .7rem; color: var(--ink-3); }
+  .notes-outils { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+  .notes-ligne .notes-pris { margin: 0; } .notes-pris .notes-pris-lab { margin-left: 18px; }
+  .notes-aide { margin: 0; font-size: .7rem; color: var(--ink-3); }
   .notes-liste .txt .marq { appearance: none; cursor: pointer; background: none; border: 0; padding: 0; font: 700 .86rem/1.55 var(--font); color: var(--yellow); font-variant-numeric: tabular-nums; }
   .notes-liste .txt .marq:hover, .notes-liste .txt .marq:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
   .notes-envoi { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
@@ -676,16 +678,14 @@ const FILMS = [
   // NOTES_URL vide : rien n'est créé, la page reste exactement comme avant.
   const NOTES = (typeof NOTES_URL === "string" && /^https?:\/\//.test(NOTES_URL)) ? NOTES_URL : "";
   const MOTS = {
-    fr: { titre: "Notes de correction", prenom: "Votre prénom", changer: "changer", ici: "Noter ici", reprendre: "Prendre ce moment",
-      marq: "+ Marqueur", aide: "Ctrl+M ou Alt+M dans le texte : marqueur au moment de la vidéo", video: "Vidéo",
-      place: "Ce qui ne va pas à ce moment-là… (ex. : de [1:12] à [1:20] la voix est trop basse)", envoyer: "Envoyer", envoi: "Envoi…",
+    fr: { titre: "Notes de correction", prenom: "Votre prénom", changer: "changer", marq: "+ Autre moment", aide: "+ Autre moment ou Ctrl+M : cite un autre moment de la vidéo", video: "Vidéo",
+      place: "Écrivez ce qui ne va pas à ce moment-là…", envoyer: "Envoyer", envoi: "Envoi…",
       ok: "Note envoyée", ko: "Échec de l'envoi, réessayer", sansNom: "Indiquez d'abord votre prénom", sansTexte: "Écrivez la remarque",
       aucune: "Aucune note pour ce film.", indispo: "Notes indisponibles pour l'instant", charge: "Chargement des notes…",
       fait: "corrigé", aller: "Aller à", eff: "Effacer", effQ: "Effacer cette note ?", oui: "Oui", non: "Non", effOk: "Note effacée", effKo: "Échec, réessayer", moins: "Une seconde plus tôt", plus: "Une seconde plus tard", moment: "Moment de la note",
       fmt: { horizontal: "horizontal", vertical: "vertical" }, virgule: "," },
-    en: { titre: "Correction notes", prenom: "Your first name", changer: "change", ici: "Note here", reprendre: "Take this moment",
-      marq: "+ Marker", aide: "Ctrl+M or Alt+M in the text: marker at the video time", video: "Video",
-      place: "What is wrong at this moment… (e.g. from [1:12] to [1:20] the voice is too low)", envoyer: "Send", envoi: "Sending…",
+    en: { titre: "Correction notes", prenom: "Your first name", changer: "change", marq: "+ Another time", aide: "+ Another time or Ctrl+M: cite another moment of the video", video: "Video",
+      place: "Write what is wrong at this moment…", envoyer: "Send", envoi: "Sending…",
       ok: "Note sent", ko: "Sending failed, try again", sansNom: "Enter your first name first", sansTexte: "Write your remark",
       aucune: "No notes for this film yet.", indispo: "Notes unavailable for now", charge: "Loading notes…",
       fait: "fixed", aller: "Go to", eff: "Delete", effQ: "Delete this note?", oui: "Yes", non: "No", effOk: "Note deleted", effKo: "Failed, try again", moins: "One second earlier", plus: "One second later", moment: "Note time",
@@ -721,15 +721,15 @@ const FILMS = [
     z.ligne = el("div", { class: "notes-ligne" });
     z.horlogeLab = el("span", { class: "notes-horloge-lab" });
     z.horlogeVal = el("span", { class: "notes-horloge", "aria-hidden": "true" });
-    z.ici = el("button", { type: "button", class: "notes-btn" });
     z.marq = el("button", { type: "button", class: "notes-btn" });
-    z.ligne.append(el("span", { class: "notes-horloge-bloc" }, z.horlogeLab, z.horlogeVal), z.ici, z.marq);
-    z.prisBloc = el("div", { class: "notes-pris" });
+    z.prisBloc = el("span", { class: "notes-pris" });
     z.prisLab = el("span", { class: "notes-pris-lab" });
     z.prisVal = el("button", { type: "button", class: "notes-moment" });
     z.moins = el("button", { type: "button", class: "notes-pas", text: "−1 s" });
     z.plus = el("button", { type: "button", class: "notes-pas", text: "+1 s" });
     z.prisBloc.append(z.prisLab, z.prisVal, z.moins, z.plus);
+    // le moment de la note s'affiche à côté de l'horloge (18/12 : plus de bouton « Noter ici »)
+    z.ligne.append(el("span", { class: "notes-horloge-bloc" }, z.horlogeLab, z.horlogeVal), z.prisBloc);
     z.texte = el("textarea", { id: "notes-texte", rows: "3", maxlength: "2000" });
     z.aide = el("p", { class: "notes-aide" });
     z.envoi = el("div", { class: "notes-envoi" });
@@ -738,8 +738,8 @@ const FILMS = [
     z.envoi.append(z.go, z.msg);
     z.liste = el("ol", { class: "notes-liste" });
     z.etat = el("p", { class: "notes-etat" });
-    z.sec.append(z.titre, z.qui, z.ligne, z.prisBloc, z.texte, z.aide, z.envoi, z.liste, z.etat);
-    z.ici.addEventListener("click", () => { notesPrendre(); z.texte.focus(); });
+    z.outils = el("div", { class: "notes-outils" }, z.marq, z.aide);
+    z.sec.append(z.titre, z.qui, z.ligne, z.texte, z.outils, z.envoi, z.liste, z.etat);
     z.marq.addEventListener("click", notesMarqueur);
     z.texte.addEventListener("keydown", (e) => {
       if (e.code === "KeyM" && (e.ctrlKey || e.altKey) && !e.metaKey && !e.shiftKey) { e.preventDefault(); notesMarqueur(); }
@@ -747,7 +747,12 @@ const FILMS = [
     z.prisVal.addEventListener("click", () => { if (z.prise) allerAuMoment(z.prise.t, z.prise.format, true); });
     z.moins.addEventListener("click", () => notesDecaler(-1));
     z.plus.addEventListener("click", () => notesDecaler(1));
-    z.texte.addEventListener("input", notesBrouillon);
+    // 18/12, Christophe : le moment se fixe tout seul au premier caractère tapé ; texte effacé en entier = moment libéré
+    z.texte.addEventListener("input", () => {
+      if (!z.texte.value.trim()) z.prise = null;
+      else if (!z.prise) z.prise = { t: Math.round(tempsLecteur() * 10) / 10, format: NOM[format] };
+      notesMontrerMoment(); notesBrouillon();
+    });
     z.go.addEventListener("click", notesEnvoyer);
     return z;
   }
@@ -769,7 +774,6 @@ const FILMS = [
   }
   function notesMontrerMoment() {
     const z = notes, p = z.prise, M = MOTS[L_()];
-    z.ici.textContent = p ? M.reprendre : M.ici;
     z.prisBloc.hidden = !p;
     if (p) { z.prisVal.textContent = hmsd(p.t, M.virgule) + " · " + M.fmt[p.format]; z.prisVal.setAttribute("aria-label", M.aller + " " + hms(p.t)); }
   }

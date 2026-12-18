@@ -261,6 +261,25 @@
   .notes-liste .conf button:hover { background: var(--yellow); border-color: var(--yellow); color: var(--black); }
   .notes-liste .conf button:disabled { opacity: .5; cursor: default; }
   .notes-etat { margin: 16px 0 0; font-size: .78rem; color: var(--ink-3); }
+
+  /* plein écran (18/12, Christophe : « sur mon téléphone, j'ai pas la possibilité de mettre en full screen ») */
+  .lect-pied [data-groupe-pe] { padding-left: 14px; border-left: 1px solid rgba(255,255,255,.18); }
+  @media (max-width: 560px) { .lect-pied .pe-mot { display: none; } .lect-pied #plein-ecran { padding: .5rem .75rem; } }
+  /* vrai plein écran (ordinateur, Android, iPad) : la zone vidéo seule, le lecteur YouTube garde les proportions sur fond noir */
+  .ecran:fullscreen { width: 100vw !important; height: 100vh !important; max-width: none; border: 0; border-radius: 0; box-shadow: none; }
+  .ecran:-webkit-full-screen { width: 100vw !important; height: 100vh !important; max-width: none; border: 0; border-radius: 0; box-shadow: none; }
+  /* iPhone (pas de plein écran pour un élément) : la zone vidéo couvre l'écran, l'iframe n'est jamais recréée */
+  .ecran.pe { position: fixed !important; inset: 0; z-index: 100; width: 100vw !important; height: 100vh !important; height: 100dvh !important; max-width: none;
+    border: 0; border-radius: 0; box-shadow: none; background: #000;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .ecran.pe iframe { position: absolute; top: env(safe-area-inset-top, 0px); left: env(safe-area-inset-left, 0px);
+    width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+  dialog.lecteur.pe-on { overflow: hidden; }
+  .pe-fermer { position: fixed; z-index: 101; top: calc(env(safe-area-inset-top, 0px) + 10px); left: calc(env(safe-area-inset-left, 0px) + 10px);
+    appearance: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+    background: rgba(0,0,0,.6); border: 2px solid var(--yellow); color: var(--yellow); }
+  .pe-fermer:hover { background: var(--yellow); color: var(--black); }
+  .pe-fermer[hidden] { display: none; }
 </style>
 <style id="sans-partage">/* 18/12, Christophe : pas de partage pour l'instant */ #act-partager, #act-mail, #act-dl { display: none !important; }</style>
 </head>
@@ -344,6 +363,9 @@
           <button type="button" data-st="fr" aria-pressed="false">FR</button>
           <button type="button" data-st="en" aria-pressed="false">EN</button>
         </div>
+        <div class="format" role="group" aria-label="Plein écran" data-groupe-pe>
+          <button type="button" id="plein-ecran" aria-label="Plein écran"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="pe-mot">Plein écran</span></button>
+        </div>
       </div>
       <div class="actions" role="group" aria-label="Partager ce film">
         <button type="button" id="act-partager">Partager</button>
@@ -352,6 +374,7 @@
       </div>
     </div>
     <section class="lect-desc" id="lect-desc" aria-label="Description du film" hidden></section>
+    <button type="button" class="pe-fermer" id="pe-fermer" aria-label="Quitter le plein écran" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     <div class="lect-fondu" id="lect-fondu" aria-hidden="true"></div>
     <button type="button" class="lect-plus" id="lect-plus" hidden>Description <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
   </div>
@@ -1021,6 +1044,7 @@ const FILMS = [
   }
   function fermer() { if (dlg.open) dlg.close(); }
   dlg.addEventListener("close", () => {
+    pleinEcranSortir();
     ecran.textContent = "";            // arrête la vidéo et le son
     joueur = null; joueurPret = false;
     filmOuvert = null; dernierFilm = null;
@@ -1028,7 +1052,42 @@ const FILMS = [
     const b = retour !== null && document.querySelector('[data-film="' + retour + '"] button');
     if (b) b.focus();
   });
-  dlg.addEventListener("cancel", (e) => { e.preventDefault(); fermer(); });   // touche Échap
+  dlg.addEventListener("cancel", (e) => { e.preventDefault(); if (ecran.classList.contains("pe")) pleinEcranSortir(); else fermer(); });   // touche Échap
+
+  // ---------- plein écran (18/12) : vrai plein écran de la zone vidéo quand le navigateur le permet,
+  // sinon (iPhone) la zone vidéo couvre l'écran en CSS ; dans les deux cas la vidéo continue sans rechargement
+  const peBtn = $("#plein-ecran"), peFermer = $("#pe-fermer");
+  const peNatif = () => !!(ecran.requestFullscreen || ecran.webkitRequestFullscreen) && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const peElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  function pleinEcranLibelles() {
+    const en = st === "en", mot = en ? "Full screen" : "Plein écran";
+    peBtn.querySelector(".pe-mot").textContent = mot; peBtn.setAttribute("aria-label", mot);
+    peFermer.setAttribute("aria-label", en ? "Exit full screen" : "Quitter le plein écran");
+  }
+  function pleinEcranPage(oui) {
+    ecran.classList.toggle("pe", oui); dlg.classList.toggle("pe-on", oui); peFermer.hidden = !oui;
+    if (oui) peFermer.focus(); else { peBtn.focus({ preventScroll: true }); requestAnimationFrame(ajusterDesc); }
+  }
+  function pleinEcranEntrer() {
+    if (!filmOuvert) return;
+    if (peNatif()) {
+      try {
+        const r = ecran.requestFullscreen ? ecran.requestFullscreen() : ecran.webkitRequestFullscreen();
+        if (r && r.catch) r.catch(() => pleinEcranPage(true));
+        return;
+      } catch (e) {}
+    }
+    pleinEcranPage(true);
+  }
+  function pleinEcranSortir() {
+    if (ecran.classList.contains("pe")) pleinEcranPage(false);
+    if (peElement() === ecran) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} }
+  }
+  peBtn.addEventListener("click", pleinEcranEntrer);
+  peFermer.addEventListener("click", pleinEcranSortir);
+  ["fullscreenchange", "webkitfullscreenchange"].forEach((n) => document.addEventListener(n, () => { if (!peElement() && dlg.open) requestAnimationFrame(ajusterDesc); }));
+  document.querySelectorAll("[data-groupe-st] button").forEach((b) => b.addEventListener("click", pleinEcranLibelles));
+  pleinEcranLibelles();
   $("#fermer").addEventListener("click", fermer);
   dlg.addEventListener("click", (e) => { if (e.target === dlg || e.target.classList.contains("lect-in")) fermer(); });
 
